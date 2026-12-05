@@ -3,6 +3,10 @@ name = "esp32-dl1416"
 version = "0.1.0"
 edition = "2024"
 license = "EUPL-1.2"
+description = "DL1416 + ESP32-C3 + MPU6050 on a ¼ Perma-Proto: bare-metal Rust firmware for a 1977 16-segment display, with a tap-switched demo, inclinometer and spirit level"
+repository = "https://github.com/sunsided/esp32-dl1416"
+keywords = ["dl1416", "esp32c3", "mpu6050", "inclinometer", "spirit-level"]
+categories = ["embedded", "no-std"]
 rust-version = "1.95"
 publish = false
 # `gpio-walk` must not run while the display is fitted.
