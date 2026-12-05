@@ -19,11 +19,16 @@ test = false
 name = "imu"
 test = false
 
+[[bin]]
+name = "app"
+test = false
+
 [lib]
 test = false
 doctest = false
 
 [dependencies]
+coordinate-frame = "0.6.0"
 esp-backtrace = { version = "0.20.0", features = ["esp32c3", "panic-handler", "println"] }
 esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32c3"] }
 libm = "0.2.16"
