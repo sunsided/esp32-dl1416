@@ -1,11 +1,12 @@
-# Dependency submission (SPDX SBOM). CodeQL and SARIF uploads are left out: code scanning
-# needs a public repository or GitHub Code Security.
+# Code scanning (CodeQL, clippy and zizmor as SARIF) and dependency submission (SPDX SBOM).
+# Code scanning needs a public repository; its jobs skip private repos and fork PRs.
 # Reporting only: ci.yml and actions-lint.yml stay the blocking checks.
 name: Security
 
 on:
   push:
     branches: [main]
+  pull_request:
   schedule:
     - cron: "17 4 * * 1"
 
@@ -19,6 +20,78 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    # Code scanning needs a public repo or GitHub Code Security; fork PRs get no upload token.
+    # With Code Security on a private repo, drop the first condition.
+    if: ${{ !github.event.repository.private && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [rust, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+
+  clippy-sarif:
+    name: clippy (SARIF)
+    if: ${{ !github.event.repository.private && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+          targets: riscv32imc-unknown-none-elf
+          components: clippy, rust-src
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
+        with:
+          tool: clippy-sarif,sarif-fmt
+      # No -D warnings: findings become alerts here; the blocking clippy job lives in ci.yml.
+      - name: Run clippy
+        shell: bash
+        run: >
+          cargo clippy --release --lib --bins --all-features --message-format=json
+          | clippy-sarif | tee clippy.sarif | sarif-fmt
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: clippy.sarif
+          category: clippy
+
+  zizmor-sarif:
+    name: zizmor (SARIF)
+    if: ${{ !github.event.repository.private && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # advanced-security (the default) uploads SARIF under category "zizmor" and does not fail
+      # the job; the blocking zizmor run lives in actions-lint.yml.
+      - uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+
   dependencies:
     name: SBOM and dependency submission
     # Submissions describe the default branch: pushes to main and the weekly run.
