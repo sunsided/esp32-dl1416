@@ -35,14 +35,16 @@ const MISS_YOU_ROLL: &[u8] = b"    MISS YOU!    ";
 const STILL_THERE_EVERY_MS: u64 = 30_000;
 
 /// Frames of the eyes that replace the second round of words in some intro cycles, and how
-/// long each stays, in milliseconds. Together they take as long as that round.
-const EYES: [(Text, u64); 6] = [
-    (*b" O.O", 800),
-    (*b" -.-", 150),
-    (*b" O.O", 600),
-    (*b"O.O ", 700),
+/// long each stays, in milliseconds. Together they take as long as that round. The eyes open
+/// again after the last blink and hold, as a pause before what follows.
+const EYES: [(Text, u64); 7] = [
     (*b" O.O", 600),
     (*b" -.-", 150),
+    (*b" O.O", 400),
+    (*b"O.O ", 600),
+    (*b" O.O", 400),
+    (*b" -.-", 150),
+    (*b" O.O", 700),
 ];
 
 /// Time between two plays of [`EYES`] while the level sits still, in milliseconds.
@@ -430,10 +432,11 @@ const _: () = {
     assert!(duration(&EYES) == WORD_STEPS * WORD_MS / 2);
     assert!(!shows_eyes(0, 0));
     assert!(same(eyes_cycle_frame(0), *b" O.O"));
-    assert!(same(eyes_cycle_frame(800), *b" -.-"));
-    assert!(same(eyes_cycle_frame(2_999), *b" -.-"));
+    assert!(same(eyes_cycle_frame(650), *b" -.-"));
+    assert!(same(eyes_cycle_frame(2_200), *b" -.-"));
+    assert!(same(eyes_cycle_frame(2_999), *b" O.O"));
     assert!(same(unwrap(level_eyes(0)), *b" O.O"));
-    assert!(same(unwrap(level_eyes(900)), *b" -.-"));
+    assert!(same(unwrap(level_eyes(650)), *b" -.-"));
     assert!(level_eyes(3_000).is_none());
     assert!(same(unwrap(level_eyes(LEVEL_EYES_EVERY_MS)), *b" O.O"));
     assert!(same(intro(0, 0), *b"RUST"));
