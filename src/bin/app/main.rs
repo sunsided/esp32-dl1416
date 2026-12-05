@@ -19,7 +19,8 @@
 //!   still for a while, the eyes look around now and then.
 //!
 //! Upside down, every mode gives way to a random word such as `WTF?` or `HELP`. Without
-//! motion for [`IDLE_MS`], the display asks `STILL THERE?` or says `MISS YOU!` now and then.
+//! motion for [`IDLE_MS`], the display asks `STILL THERE?` or says `MISS YOU!` now and then, and
+//! says `OH, HI!` when someone picks the board up again.
 //!
 //! Logs taps, mode changes and the angles over USB.
 
@@ -198,6 +199,8 @@ struct App<'d> {
     show_name: bool,
     /// Last motion or tap.
     last_activity: Instant,
+    /// When someone picked up the board after it was idle, while the welcome runs.
+    welcome_start: Option<Instant>,
 }
 
 impl<'d> App<'d> {
@@ -219,6 +222,7 @@ impl<'d> App<'d> {
             greeting: true,
             show_name: false,
             last_activity: Instant::now(),
+            welcome_start: None,
         }
     }
 
@@ -228,6 +232,11 @@ impl<'d> App<'d> {
         let tapped = self.taps.update(accel_g);
 
         if moved || tapped {
+            if self.last_activity.elapsed().as_millis() >= IDLE_MS {
+                println!("Picked up after idle");
+                self.welcome_start = Some(Instant::now());
+            }
+
             self.last_activity = Instant::now();
         }
 
@@ -277,7 +286,8 @@ impl<'d> App<'d> {
     }
 
     /// What the display must show now, by priority: a random word upside down, the question
-    /// when idle, the greeting, the mode name after a tap, then the mode itself.
+    /// when idle, the welcome after idle, the greeting, the mode name after a tap, then the mode
+    /// itself.
     fn text(&mut self) -> Text {
         if self.upside_down {
             if self.panic_since.elapsed().as_millis() >= PANIC_WORD_MS {
@@ -292,6 +302,10 @@ impl<'d> App<'d> {
             .checked_sub(IDLE_MS)
             .and_then(|ms| screen::still_there(ms, self.seed))
         {
+            return text;
+        }
+
+        if let Some(text) = self.welcome() {
             return text;
         }
 
@@ -330,6 +344,16 @@ impl<'d> App<'d> {
             Some(eyes) => eyes,
             None => screen::bubble(ms, self.gravity.along_display()),
         }
+    }
+
+    /// The welcome frame while it runs, see [`screen::welcome`].
+    fn welcome(&mut self) -> Option<Text> {
+        let text = screen::welcome(self.welcome_start?.elapsed().as_millis());
+        if text.is_none() {
+            self.welcome_start = None;
+        }
+
+        text
     }
 
     /// The greeting frame while it runs. When it ends, restarts the intro from its first word.

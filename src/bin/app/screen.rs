@@ -47,6 +47,10 @@ const EYES: [(Text, u64); 7] = [
     (*b" O.O", 700),
 ];
 
+/// Frames of the welcome when someone picks up the board after it was idle, and how long each
+/// stays, in milliseconds.
+const WELCOME: [(Text, u64); 2] = [(*b" OH,", 600), (*b" HI!", 900)];
+
 /// Time between two plays of [`EYES`] while the level sits still, in milliseconds.
 const LEVEL_EYES_EVERY_MS: u64 = 10_000;
 
@@ -161,6 +165,11 @@ pub const fn greeting(ms: u64) -> Option<Text> {
         Some(text) => Some(text),
         None => roll(TAP_ROLL, ms - duration(&GREETING)),
     }
+}
+
+/// Welcome at `ms` milliseconds after someone picked up the idle board. `None` once it is over.
+pub const fn welcome(ms: u64) -> Option<Text> {
+    frames(&WELCOME, ms)
 }
 
 /// Eyes of a level that sits still, at `ms` milliseconds after it went still: [`EYES`] every
@@ -435,6 +444,9 @@ const _: () = {
     assert!(same(eyes_cycle_frame(650), *b" -.-"));
     assert!(same(eyes_cycle_frame(2_200), *b" -.-"));
     assert!(same(eyes_cycle_frame(2_999), *b" O.O"));
+    assert!(same(unwrap(welcome(0)), *b" OH,"));
+    assert!(same(unwrap(welcome(600)), *b" HI!"));
+    assert!(welcome(1_500).is_none());
     assert!(same(unwrap(level_eyes(0)), *b" O.O"));
     assert!(same(unwrap(level_eyes(650)), *b" -.-"));
     assert!(level_eyes(3_000).is_none());
