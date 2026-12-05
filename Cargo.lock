@@ -945,9 +945,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mpu6050-ng"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e4084799b5973d5dc526a6d01c1b08944168719dc1eb6dc7b465b7c00d75da7"
+checksum = "df61fef047fdc53b8659a0e36a34a1f34d27b8c4d3711fff1d8689e8098f919b"
 dependencies = [
  "embedded-hal 1.0.0",
  "mpu6050-registers",
@@ -955,9 +955,9 @@ dependencies = [
 
 [[package]]
 name = "mpu6050-registers"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "514447223c73fa43fe77fd4f96224a9bc9b8e7a740d7a5898dcd4e95445ea9f4"
+checksum = "ef37700b1d090e5ab575afd00ea968dcbb2deef7b0062ec18e8956a5d7f1a396"
 dependencies = [
  "bitfield-struct",
  "hardware-registers",
