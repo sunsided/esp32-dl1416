@@ -1,4 +1,4 @@
-//! Test firmware for a DL1416B display on the ESP32-C3 `SuperMini` perfboard.
+//! Test firmware for a DL1416 display on the ESP32-C3 `SuperMini` perfboard.
 //!
 //! Shows test patterns in a loop and logs what the display must show over USB.
 //!

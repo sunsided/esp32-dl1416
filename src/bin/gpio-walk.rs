@@ -3,7 +3,7 @@
 //! Each round first checks all lines for shorts, then drives one GPIO HIGH at a time so that
 //! its board hole can be metered. Any key on the USB serial console advances to the next GPIO.
 //!
-//! Run this only while the DL1416B and the MPU6050 are not fitted.
+//! Run this only while the DL1416 and the MPU6050 are not fitted.
 
 #![no_std]
 #![no_main]

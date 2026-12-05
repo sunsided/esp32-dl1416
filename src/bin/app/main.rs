@@ -1,4 +1,4 @@
-//! Main firmware for the ESP32-C3 `SuperMini` perfboard: a DL1416B display and an MPU-6050.
+//! Main firmware for the ESP32-C3 `SuperMini` perfboard: a DL1416 display and an MPU-6050.
 //!
 //! At power-up, a pair of eyes looks around, says hi and rolls `TAP TO TOGGLE`, then `DEMO`
 //! starts. A tap on any edge of the board switches to the next mode, and the display shows the mode

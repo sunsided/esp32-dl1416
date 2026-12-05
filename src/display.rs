@@ -1,4 +1,4 @@
-//! DL1416B display on GPIO outputs.
+//! DL1416 display on GPIO outputs.
 //!
 //! `/CE` is wired to GND and `/CU` to 3.3 V, so each write stores a character. GPIO9 (D1) is
 //! also the BOOT button: do not press it while the display is in use.
@@ -54,7 +54,7 @@ macro_rules! display {
     };
 }
 
-/// DL1416B display on GPIO outputs.
+/// DL1416 display on GPIO outputs.
 pub struct Display<'d> {
     /// Write strobe `/WR`, active low.
     write: Output<'d>,
