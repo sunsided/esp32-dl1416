@@ -30,6 +30,19 @@ const BUBBLE_STEP_DEG: f32 = 0.5;
 /// Furthest bubble position from the middle, in half digits: the bubble then sits on an end digit.
 const BUBBLE_REACH: i32 = 3;
 
+/// Time that the level bubble stays on, and then off, while it blinks, in milliseconds.
+const BLINK_MS: u64 = 100;
+
+/// Tilt past which the arrow of the level blinks too, in degrees: clearly past 45°.
+const WAY_OUT_DEG: f32 = 50.0;
+
+/// What the level shows past the left end of its reach. On this display `(` looks like `<`;
+/// `<` itself has a bar under it.
+const LEFT_OUT: Text = *b"(   ";
+
+/// What the level shows past the right end of its reach, see [`LEFT_OUT`].
+const RIGHT_OUT: Text = *b"   )";
+
 /// What the display shows. A tap cycles through the modes in declaration order.
 #[derive(Clone, Copy)]
 pub enum Mode {
@@ -83,14 +96,31 @@ pub const fn angles(ms: u64, pitch_deg: f32, roll_deg: f32) -> Text {
     }
 }
 
-/// A bubble that moves to the raised end, in half-digit steps of [`BUBBLE_STEP_DEG`].
+/// A bubble that moves to the raised end, in half-digit steps of [`BUBBLE_STEP_DEG`], at `ms`
+/// milliseconds after the mode started.
 ///
-/// `tilt_deg` is positive when the right end is up. Level shows ` OO `; past the reach, the
-/// bubble stays on the end digit.
-pub const fn bubble(tilt_deg: f32) -> Text {
-    let position = clamp(round(tilt_deg / BUBBLE_STEP_DEG), BUBBLE_REACH) + BUBBLE_REACH;
+/// `tilt_deg` is positive when the right end is up. The bubble stays one digit wide: between
+/// two digits it splits into `]` and `[`. Dead level, it blinks as ` ][ `. Past the reach, an
+/// arrow on the end digit points to the raised end; past [`WAY_OUT_DEG`], the arrow blinks.
+pub const fn bubble(ms: u64, tilt_deg: f32) -> Text {
+    let steps = round(tilt_deg / BUBBLE_STEP_DEG);
 
-    // Digit centres sit at even half-digit positions, so an odd position lights two digits.
+    let blink_off = !(ms / BLINK_MS).is_multiple_of(2);
+
+    if blink_off && (steps == 0 || tilt_deg.abs() >= WAY_OUT_DEG) {
+        return *b"    ";
+    }
+
+    if steps > BUBBLE_REACH {
+        return RIGHT_OUT;
+    }
+
+    if steps < -BUBBLE_REACH {
+        return LEFT_OUT;
+    }
+
+    // Digit centres sit at even half-digit positions, so an odd position splits the bubble.
+    let position = steps + BUBBLE_REACH;
     [
         cell(position, 0),
         cell(position, 2),
@@ -99,13 +129,16 @@ pub const fn bubble(tilt_deg: f32) -> Text {
     ]
 }
 
-/// The bubble character if the bubble at `position` covers the digit centred at `centre`, both
-/// in half digits.
+/// What the digit centred at `centre` shows of the bubble at `position`, both in half digits.
+///
+/// `O` when the bubble sits on the digit, `]` or `[` when it straddles the gap to the right
+/// or to the left of the digit.
 const fn cell(position: i32, centre: i32) -> u8 {
-    if (centre - position).abs() <= 1 {
-        b'O'
-    } else {
-        b' '
+    match position - centre {
+        0 => b'O',
+        1 => b']',
+        -1 => b'[',
+        _ => b' ',
     }
 }
 
@@ -181,10 +214,21 @@ const _: () = {
     assert!(same(angles(0, 120.0, 0.0), *b"P 99"));
     assert!(same(angles(0, -120.0, 0.0), *b"P-99"));
 
-    assert!(same(bubble(0.2), *b" OO "));
-    assert!(same(bubble(0.5), *b"  O "));
-    assert!(same(bubble(1.0), *b"  OO"));
-    assert!(same(bubble(9.0), *b"   O"));
-    assert!(same(bubble(-0.5), *b" O  "));
-    assert!(same(bubble(-9.0), *b"O   "));
+    assert!(same(bubble(0, 0.2), *b" ][ "));
+    assert!(same(bubble(BLINK_MS, 0.2), *b"    "));
+    assert!(same(bubble(2 * BLINK_MS, -0.2), *b" ][ "));
+    assert!(same(bubble(BLINK_MS, 0.5), *b"  O "));
+    assert!(same(bubble(0, 1.0), *b"  ]["));
+    assert!(same(bubble(0, 1.5), *b"   O"));
+    assert!(same(bubble(0, 1.8), *b"   )"));
+    assert!(same(bubble(0, -0.5), *b" O  "));
+    assert!(same(bubble(0, -1.0), *b"][  "));
+    assert!(same(bubble(0, -1.5), *b"O   "));
+    assert!(same(bubble(0, -9.0), *b"(   "));
+    assert!(same(bubble(BLINK_MS, -9.0), *b"(   "));
+    assert!(same(bubble(BLINK_MS, -49.0), *b"(   "));
+    assert!(same(bubble(BLINK_MS, -50.0), *b"    "));
+    assert!(same(bubble(BLINK_MS, 60.0), *b"    "));
+    assert!(same(bubble(0, 60.0), *b"   )"));
+    assert!(same(bubble(BLINK_MS, 1.8), *b"   )"));
 };

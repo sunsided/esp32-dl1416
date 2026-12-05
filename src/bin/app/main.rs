@@ -191,7 +191,7 @@ impl<'d> App<'d> {
                 let (pitch, roll) = self.gravity.pitch_roll();
                 screen::angles(ms, pitch, roll)
             }
-            Mode::Level => screen::bubble(self.gravity.along_display()),
+            Mode::Level => screen::bubble(ms, self.gravity.along_display()),
         }
     }
 
