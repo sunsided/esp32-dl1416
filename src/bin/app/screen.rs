@@ -16,10 +16,38 @@ const WORD_MS: u64 = 1_000;
 const WORD_STEPS: u64 = 2 * WORDS.len() as u64;
 
 /// Text that rolls through the display after the words, entering from the right.
-const ROLL: &[u8] = b"    RUST LOVE WOW!    ";
+const WORDS_ROLL: &[u8] = b"    RUST LOVE WOW!    ";
 
-/// Time for each step of the roll, in milliseconds.
+/// Hint that rolls through instead of [`WORDS_ROLL`] now and then. Padded to the same length,
+/// so that each intro cycle takes the same time.
+const TAP_ROLL: &[u8] = b"    TAP TO TOGGLE     ";
+
+/// Every this many intro cycles, the last one rolls [`TAP_ROLL`].
+const TAP_HINT_EVERY: u64 = 3;
+
+/// Question that rolls through while nobody uses the board.
+const STILL_THERE_ROLL: &[u8] = b"    STILL THERE?    ";
+
+/// Plea that rolls through instead of [`STILL_THERE_ROLL`], at random.
+const MISS_YOU_ROLL: &[u8] = b"    MISS YOU!    ";
+
+/// Time between two idle rolls, in milliseconds.
+const STILL_THERE_EVERY_MS: u64 = 30_000;
+
+/// Time for each step of a roll, in milliseconds.
 const ROLL_MS: u64 = 300;
+
+/// Frames of the greeting at power-up and how long each stays, in milliseconds. A pair of eyes
+/// looks around and blinks, then says hi. [`TAP_ROLL`] follows.
+const GREETING: [(Text, u64); 7] = [
+    (*b"O.O ", 700),
+    (*b" O.O", 700),
+    (*b" -.-", 150),
+    (*b" O.O", 600),
+    (*b"O.O ", 500),
+    (*b"    ", 300),
+    (*b" HI ", 1_200),
+];
 
 /// Time that each of pitch and roll stays in the tilt mode, in milliseconds.
 const ANGLE_MS: u64 = 1_500;
@@ -79,17 +107,61 @@ impl Mode {
     }
 }
 
-/// Intro at `ms` milliseconds after it started: the words in turn, then the roll, repeating.
+/// Intro at `ms` milliseconds after it started: the words in turn, then a roll, repeating.
+///
+/// Every [`TAP_HINT_EVERY`]th cycle rolls [`TAP_ROLL`] instead of [`WORDS_ROLL`].
 pub const fn intro(ms: u64) -> Text {
     let words_ms = WORD_STEPS * WORD_MS;
-    let roll_steps = (ROLL.len() - DIGITS + 1) as u64;
-    let t = ms % (words_ms + roll_steps * ROLL_MS);
+    let cycle_ms = words_ms + roll_ms(WORDS_ROLL);
+    let t = ms % cycle_ms;
 
     if t < words_ms {
-        WORDS[(t / WORD_MS % WORDS.len() as u64) as usize]
-    } else {
-        window(ROLL, ((t - words_ms) / ROLL_MS) as usize)
+        return WORDS[(t / WORD_MS % WORDS.len() as u64) as usize];
     }
+
+    let text = if shows_tap_hint(ms / cycle_ms) {
+        TAP_ROLL
+    } else {
+        WORDS_ROLL
+    };
+
+    match roll(text, t - words_ms) {
+        Some(frame) => frame,
+        None => *b"    ",
+    }
+}
+
+/// Greeting at `ms` milliseconds after power-up: [`GREETING`], then [`TAP_ROLL`]. `None` once
+/// it is over.
+pub const fn greeting(ms: u64) -> Option<Text> {
+    let mut start = 0;
+    let mut frame = 0;
+
+    while frame < GREETING.len() {
+        let (text, duration) = GREETING[frame];
+
+        if ms < start + duration {
+            return Some(text);
+        }
+
+        start += duration;
+        frame += 1;
+    }
+
+    roll(TAP_ROLL, ms - start)
+}
+
+/// Idle message at `ms` milliseconds after the board went idle: every
+/// [`STILL_THERE_EVERY_MS`], [`STILL_THERE_ROLL`] or [`MISS_YOU_ROLL`], as `seed` picks.
+/// `None` between two rolls.
+pub const fn still_there(ms: u64, seed: u64) -> Option<Text> {
+    let text = if hash((ms / STILL_THERE_EVERY_MS) ^ seed).is_multiple_of(2) {
+        STILL_THERE_ROLL
+    } else {
+        MISS_YOU_ROLL
+    };
+
+    roll(text, ms % STILL_THERE_EVERY_MS)
 }
 
 /// Pitch or roll at `ms` milliseconds after the mode started, as `P-12` or `R 03`.
@@ -147,6 +219,40 @@ const fn cell(position: i32, centre: i32) -> u8 {
     }
 }
 
+/// `text` rolling in from the right at `ms` milliseconds after it started, one character per
+/// [`ROLL_MS`]. `None` once it is over.
+const fn roll(text: &[u8], ms: u64) -> Option<Text> {
+    let step = ms / ROLL_MS;
+
+    if step < roll_steps(text) {
+        Some(window(text, step as usize))
+    } else {
+        None
+    }
+}
+
+/// Number of steps that `text` takes to roll through.
+const fn roll_steps(text: &[u8]) -> u64 {
+    (text.len() - DIGITS + 1) as u64
+}
+
+/// Time that `text` takes to roll through, in milliseconds.
+const fn roll_ms(text: &[u8]) -> u64 {
+    roll_steps(text) * ROLL_MS
+}
+
+/// Whether intro cycle number `cycle` rolls [`TAP_ROLL`]: the last of every
+/// [`TAP_HINT_EVERY`]. Never the first cycle, since the greeting just rolled the hint.
+const fn shows_tap_hint(cycle: u64) -> bool {
+    cycle % TAP_HINT_EVERY == TAP_HINT_EVERY - 1
+}
+
+/// Scatters consecutive numbers, for picks that look random.
+const fn hash(value: u64) -> u64 {
+    // Fibonacci hashing; the top bits are the best mixed.
+    value.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32
+}
+
 /// Four characters of `text`, from `start`.
 const fn window(text: &[u8], start: usize) -> Text {
     [
@@ -196,12 +302,55 @@ const fn clamp(value: i32, limit: i32) -> i32 {
     }
 }
 
+/// Frame `ms` milliseconds into the roll of the first intro cycle that shows [`TAP_ROLL`]. Panics, at compile time, if none of the first 10 cycles does.
+const fn tap_cycle_frame(ms: u64) -> Text {
+    let cycle_ms = WORD_STEPS * WORD_MS + roll_ms(WORDS_ROLL);
+    let mut cycle = 0;
+
+    while !shows_tap_hint(cycle) {
+        cycle += 1;
+        assert!(cycle < 10, "no tap hint in the first 10 cycles");
+    }
+
+    intro(cycle * cycle_ms + WORD_STEPS * WORD_MS + ms)
+}
+
+/// Whether the first 8 idle rolls with seed 0 include both [`STILL_THERE_ROLL`] and
+/// [`MISS_YOU_ROLL`], told apart by their 5th frame.
+const fn both_idle_messages() -> bool {
+    let (mut still, mut miss) = (false, false);
+    let mut n = 0;
+
+    while n < 8 {
+        let frame = unwrap(still_there(n * STILL_THERE_EVERY_MS + 4 * ROLL_MS, 0));
+        still |= same(frame, *b"STIL");
+        miss |= same(frame, *b"MISS");
+        n += 1;
+    }
+
+    still && miss
+}
+
+/// The text inside `text`, in a constant context. Panics, at compile time, on `None`.
+const fn unwrap(text: Option<Text>) -> Text {
+    match text {
+        Some(text) => text,
+        None => panic!("no text"),
+    }
+}
+
 /// Compares two texts in a constant context.
 const fn same(a: Text, b: Text) -> bool {
     a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3]
 }
 
 const _: () = {
+    assert!(WORDS_ROLL.len() == TAP_ROLL.len());
+    assert!(!shows_tap_hint(0));
+    assert!(!shows_tap_hint(1));
+    assert!(shows_tap_hint(2));
+    assert!(!shows_tap_hint(3));
+    assert!(shows_tap_hint(5));
     assert!(same(intro(0), *b"RUST"));
     assert!(same(intro(1_000), *b"LOVE"));
     assert!(same(intro(2_000), *b"WOW!"));
@@ -212,6 +361,21 @@ const _: () = {
     assert!(same(intro(6_000 + 14 * ROLL_MS), *b"WOW!"));
     assert!(same(intro(6_000 + 18 * ROLL_MS), *b"    "));
     assert!(same(intro(6_000 + 19 * ROLL_MS), *b"RUST"));
+
+    assert!(same(tap_cycle_frame(4 * ROLL_MS), *b"TAP "));
+    assert!(same(tap_cycle_frame(13 * ROLL_MS), *b"GGLE"));
+
+    assert!(same(unwrap(greeting(0)), *b"O.O "));
+    assert!(same(unwrap(greeting(2_200)), *b"O.O "));
+    assert!(same(unwrap(greeting(3_000)), *b" HI "));
+    assert!(same(unwrap(greeting(4_150 + 4 * ROLL_MS)), *b"TAP "));
+    assert!(greeting(4_150 + 19 * ROLL_MS).is_none());
+
+    assert!(hash(0).is_multiple_of(2));
+    assert!(same(unwrap(still_there(4 * ROLL_MS, 0)), *b"STIL"));
+    assert!(still_there(17 * ROLL_MS, 0).is_none());
+    assert!(same(unwrap(still_there(STILL_THERE_EVERY_MS, 0)), *b"    "));
+    assert!(both_idle_messages());
 
     assert!(same(angles(0, -12.4, 3.0), *b"P-12"));
     assert!(same(angles(ANGLE_MS, -12.4, 3.0), *b"R 03"));

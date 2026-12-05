@@ -1,6 +1,7 @@
 //! Main firmware for the ESP32-C3 `SuperMini` perfboard: a DL1416B display and an MPU-6050.
 //!
-//! A tap on any edge of the board switches to the next mode, and the display shows the mode
+//! At power-up, a pair of eyes looks around, says hi and rolls `TAP TO TOGGLE`, then `DEMO`
+//! starts. A tap on any edge of the board switches to the next mode, and the display shows the mode
 //! name for a moment:
 //!
 //! ```mermaid
@@ -15,7 +16,8 @@
 //!   the FORWARD edge up, roll with the RIGHT end down.
 //! - `LEVL`: a spirit-level bubble that moves towards the raised end of the display.
 //!
-//! Upside down, every mode gives way to a random word such as `WTF?` or `HELP`.
+//! Upside down, every mode gives way to a random word such as `WTF?` or `HELP`. Without
+//! motion for [`IDLE_MS`], the display asks `STILL THERE?` or says `MISS YOU!` now and then.
 //!
 //! Logs taps, mode changes and the angles over USB.
 
@@ -72,6 +74,13 @@ const UPRIGHT_G: f32 = 0.25;
 /// Time that each word stays while the board is upside down, in milliseconds.
 const PANIC_WORD_MS: u64 = 1_000;
 
+/// Change of acceleration between two samples that counts as use of the board, in g. Well
+/// above the noise of a board at rest.
+const MOTION_G: f32 = 0.05;
+
+/// Time without motion or taps after which the board counts as idle, in milliseconds.
+const IDLE_MS: u64 = 120_000;
+
 /// Time between two log lines of the angles.
 const LOG_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -93,10 +102,16 @@ impl Gravity {
         }
     }
 
-    /// Blends in the next sample.
-    fn update(&mut self, accel_g: [f32; 3]) {
+    /// Blends in the next sample. Returns how far it was from the smoothed gravity, in g.
+    fn update(&mut self, accel_g: [f32; 3]) -> f32 {
         let new = to_body(accel_g);
         let old = self.body_g;
+        let [north, east, down] = [
+            new.north() - old.north(),
+            new.east() - old.east(),
+            new.down() - old.down(),
+        ];
+        let deviation = libm::sqrtf(north * north + east * east + down * down);
         let blend = |old: f32, new: f32| old + SMOOTHING * (new - old);
 
         self.body_g = NorthEastDown::new(
@@ -104,6 +119,8 @@ impl Gravity {
             blend(old.east(), new.east()),
             blend(old.down(), new.down()),
         );
+
+        deviation
     }
 
     /// Pitch and roll in degrees, valid at rest only.
@@ -167,6 +184,14 @@ struct App<'d> {
     panic_since: Instant,
     /// Picks the words.
     rng: Rng,
+    /// Picks the idle messages, so that each power-up differs.
+    seed: u64,
+    /// Whether the greeting still runs. It times itself from [`Self::mode_start`].
+    greeting: bool,
+    /// Whether a mode switch by tap shows the mode name first. Not after the greeting.
+    show_name: bool,
+    /// Last motion or tap.
+    last_activity: Instant,
 }
 
 impl<'d> App<'d> {
@@ -183,15 +208,24 @@ impl<'d> App<'d> {
             upside_down: false,
             panic_word: screen::PANIC_WORDS[0],
             panic_since: Instant::now(),
+            seed: u64::from(Rng::new().random()),
             rng: Rng::new(),
+            greeting: true,
+            show_name: false,
+            last_activity: Instant::now(),
         }
     }
 
     /// Handles one sample: taps, then the display, then the log.
     fn step(&mut self, accel_g: [f32; 3]) {
-        self.gravity.update(accel_g);
+        let moved = self.gravity.update(accel_g) > MOTION_G;
+        let tapped = self.taps.update(accel_g);
 
-        if self.taps.update(accel_g) {
+        if moved || tapped {
+            self.last_activity = Instant::now();
+        }
+
+        if tapped {
             self.next_mode();
         }
 
@@ -205,6 +239,7 @@ impl<'d> App<'d> {
 
         let text = self.text();
         if text != self.shown {
+            println!("display: '{}'", text.escape_ascii());
             self.display.show(text);
             self.shown = text;
         }
@@ -216,6 +251,8 @@ impl<'d> App<'d> {
     fn next_mode(&mut self) {
         self.mode = self.mode.next();
         self.mode_start = Instant::now();
+        self.greeting = false;
+        self.show_name = true;
         println!("Tap: mode {}", self.mode.name().escape_ascii());
     }
 
@@ -233,8 +270,8 @@ impl<'d> App<'d> {
         }
     }
 
-    /// What the display must show now: a random word upside down, otherwise the mode name
-    /// first, then the mode itself.
+    /// What the display must show now, by priority: a random word upside down, the question
+    /// when idle, the greeting, the mode name after a tap, then the mode itself.
     fn text(&mut self) -> Text {
         if self.upside_down {
             if self.panic_since.elapsed().as_millis() >= PANIC_WORD_MS {
@@ -244,10 +281,26 @@ impl<'d> App<'d> {
             return self.panic_word;
         }
 
-        let elapsed_ms = self.mode_start.elapsed().as_millis();
-        let Some(ms) = elapsed_ms.checked_sub(NAME_MS) else {
-            return self.mode.name();
-        };
+        let idle_ms = self.last_activity.elapsed().as_millis();
+        if let Some(text) = idle_ms
+            .checked_sub(IDLE_MS)
+            .and_then(|ms| screen::still_there(ms, self.seed))
+        {
+            return text;
+        }
+
+        if let Some(text) = self.greeting() {
+            return text;
+        }
+
+        let mut ms = self.mode_start.elapsed().as_millis();
+        if self.show_name {
+            let Some(after_name) = ms.checked_sub(NAME_MS) else {
+                return self.mode.name();
+            };
+
+            ms = after_name;
+        }
 
         match self.mode {
             Mode::Intro => screen::intro(ms),
@@ -257,6 +310,21 @@ impl<'d> App<'d> {
             }
             Mode::Level => screen::bubble(ms, self.gravity.along_display()),
         }
+    }
+
+    /// The greeting frame while it runs. When it ends, restarts the intro from its first word.
+    fn greeting(&mut self) -> Option<Text> {
+        if !self.greeting {
+            return None;
+        }
+
+        let text = screen::greeting(self.mode_start.elapsed().as_millis());
+        if text.is_none() {
+            self.greeting = false;
+            self.mode_start = Instant::now();
+        }
+
+        text
     }
 
     /// Logs the angles once per [`LOG_INTERVAL`].
