@@ -15,7 +15,12 @@ import sys
 MAX_SUBJECT = 72
 GIT_GENERATED = re.compile(r"^(Merge |Revert \"|fixup! |squash! |amend! )")
 CONVENTIONAL = re.compile(r"^[a-z]+(\([^)]*\))?!?: ")
-PAST_TENSE_OK = {"embed", "feed", "need", "proceed", "seed", "shed", "speed", "succeed", "exceed", "bleed"}
+# Imperative verbs that end in "ed" (the past-tense check below would reject them otherwise).
+PAST_TENSE_OK = {
+    "accede", "bed", "bleed", "breed", "cede", "concede", "embed", "exceed", "feed", "heed",
+    "impede", "intercede", "need", "precede", "proceed", "recede", "seed", "shed", "shred",
+    "speed", "succeed", "supersede", "wed", "weed",
+}
 THIRD_PERSON = {
     "adds", "allows", "bumps", "changes", "cleans", "creates", "deletes", "documents", "drops",
     "enables", "disables", "ensures", "extracts", "fixes", "handles", "implements", "improves",

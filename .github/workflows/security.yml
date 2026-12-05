@@ -21,8 +21,8 @@ env:
 jobs:
   dependencies:
     name: SBOM and dependency submission
-    # Submissions describe the default branch; PRs get no write token.
-    if: github.event_name == 'push'
+    # Submissions describe the default branch: pushes to main and the weekly run.
+    if: github.event_name == 'push' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: write
