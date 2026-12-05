@@ -34,6 +34,20 @@ const MISS_YOU_ROLL: &[u8] = b"    MISS YOU!    ";
 /// Time between two idle rolls, in milliseconds.
 const STILL_THERE_EVERY_MS: u64 = 30_000;
 
+/// Frames of the eyes that replace the second round of words in some intro cycles, and how
+/// long each stays, in milliseconds. Together they take as long as that round.
+const EYES: [(Text, u64); 6] = [
+    (*b" O.O", 800),
+    (*b" -.-", 150),
+    (*b" O.O", 600),
+    (*b"O.O ", 700),
+    (*b" O.O", 600),
+    (*b" -.-", 150),
+];
+
+/// One in this many intro cycles shows [`EYES`], at random.
+const EYES_ONE_IN: u64 = 2;
+
 /// Time for each step of a roll, in milliseconds.
 const ROLL_MS: u64 = 300;
 
@@ -109,46 +123,39 @@ impl Mode {
 
 /// Intro at `ms` milliseconds after it started: the words in turn, then a roll, repeating.
 ///
-/// Every [`TAP_HINT_EVERY`]th cycle rolls [`TAP_ROLL`] instead of [`WORDS_ROLL`].
-pub const fn intro(ms: u64) -> Text {
+/// Every [`TAP_HINT_EVERY`]th cycle rolls [`TAP_ROLL`] instead of [`WORDS_ROLL`]. About one in
+/// [`EYES_ONE_IN`] cycles shows [`EYES`] instead of the second round of words; `seed` picks
+/// which ones, so that each power-up differs.
+pub const fn intro(ms: u64, seed: u64) -> Text {
     let words_ms = WORD_STEPS * WORD_MS;
     let cycle_ms = words_ms + roll_ms(WORDS_ROLL);
+    let cycle = ms / cycle_ms;
     let t = ms % cycle_ms;
+
+    if t >= words_ms / 2 && t < words_ms && shows_eyes(cycle, seed) {
+        return or_blank(frames(&EYES, t - words_ms / 2));
+    }
 
     if t < words_ms {
         return WORDS[(t / WORD_MS % WORDS.len() as u64) as usize];
     }
 
-    let text = if shows_tap_hint(ms / cycle_ms) {
+    let text = if shows_tap_hint(cycle) {
         TAP_ROLL
     } else {
         WORDS_ROLL
     };
 
-    match roll(text, t - words_ms) {
-        Some(frame) => frame,
-        None => *b"    ",
-    }
+    or_blank(roll(text, t - words_ms))
 }
 
 /// Greeting at `ms` milliseconds after power-up: [`GREETING`], then [`TAP_ROLL`]. `None` once
 /// it is over.
 pub const fn greeting(ms: u64) -> Option<Text> {
-    let mut start = 0;
-    let mut frame = 0;
-
-    while frame < GREETING.len() {
-        let (text, duration) = GREETING[frame];
-
-        if ms < start + duration {
-            return Some(text);
-        }
-
-        start += duration;
-        frame += 1;
+    match frames(&GREETING, ms) {
+        Some(text) => Some(text),
+        None => roll(TAP_ROLL, ms - duration(&GREETING)),
     }
-
-    roll(TAP_ROLL, ms - start)
 }
 
 /// Idle message at `ms` milliseconds after the board went idle: every
@@ -231,6 +238,46 @@ const fn roll(text: &[u8], ms: u64) -> Option<Text> {
     }
 }
 
+/// The frame of an animation at `ms` milliseconds after it started. `None` once it is over.
+const fn frames(animation: &[(Text, u64)], ms: u64) -> Option<Text> {
+    let mut start = 0;
+    let mut frame = 0;
+
+    while frame < animation.len() {
+        let (text, length) = animation[frame];
+
+        if ms < start + length {
+            return Some(text);
+        }
+
+        start += length;
+        frame += 1;
+    }
+
+    None
+}
+
+/// Total time of an animation, in milliseconds.
+const fn duration(animation: &[(Text, u64)]) -> u64 {
+    let mut total = 0;
+    let mut frame = 0;
+
+    while frame < animation.len() {
+        total += animation[frame].1;
+        frame += 1;
+    }
+
+    total
+}
+
+/// The text, or a blank display for `None`.
+const fn or_blank(text: Option<Text>) -> Text {
+    match text {
+        Some(text) => text,
+        None => *b"    ",
+    }
+}
+
 /// Number of steps that `text` takes to roll through.
 const fn roll_steps(text: &[u8]) -> u64 {
     (text.len() - DIGITS + 1) as u64
@@ -245,6 +292,12 @@ const fn roll_ms(text: &[u8]) -> u64 {
 /// [`TAP_HINT_EVERY`]. Never the first cycle, since the greeting just rolled the hint.
 const fn shows_tap_hint(cycle: u64) -> bool {
     cycle % TAP_HINT_EVERY == TAP_HINT_EVERY - 1
+}
+
+/// Whether intro cycle number `cycle` shows [`EYES`]: about one in [`EYES_ONE_IN`], as `seed`
+/// picks. Never the first cycle, since the greeting just showed the eyes.
+const fn shows_eyes(cycle: u64, seed: u64) -> bool {
+    cycle > 0 && hash(cycle ^ seed).is_multiple_of(EYES_ONE_IN)
 }
 
 /// Scatters consecutive numbers, for picks that look random.
@@ -312,7 +365,21 @@ const fn tap_cycle_frame(ms: u64) -> Text {
         assert!(cycle < 10, "no tap hint in the first 10 cycles");
     }
 
-    intro(cycle * cycle_ms + WORD_STEPS * WORD_MS + ms)
+    intro(cycle * cycle_ms + WORD_STEPS * WORD_MS + ms, 0)
+}
+
+/// Frame `ms` milliseconds into the eyes of the first intro cycle that shows [`EYES`], with
+/// seed 0. Panics, at compile time, if none of the first 10 cycles does.
+const fn eyes_cycle_frame(ms: u64) -> Text {
+    let cycle_ms = WORD_STEPS * WORD_MS + roll_ms(WORDS_ROLL);
+    let mut cycle = 0;
+
+    while !shows_eyes(cycle, 0) {
+        cycle += 1;
+        assert!(cycle < 10, "no eyes in the first 10 cycles");
+    }
+
+    intro(cycle * cycle_ms + WORD_STEPS * WORD_MS / 2 + ms, 0)
 }
 
 /// Whether the first 8 idle rolls with seed 0 include both [`STILL_THERE_ROLL`] and
@@ -351,16 +418,21 @@ const _: () = {
     assert!(shows_tap_hint(2));
     assert!(!shows_tap_hint(3));
     assert!(shows_tap_hint(5));
-    assert!(same(intro(0), *b"RUST"));
-    assert!(same(intro(1_000), *b"LOVE"));
-    assert!(same(intro(2_000), *b"WOW!"));
-    assert!(same(intro(3_000), *b"RUST"));
-    assert!(same(intro(5_999), *b"WOW!"));
-    assert!(same(intro(6_000), *b"    "));
-    assert!(same(intro(6_000 + 4 * ROLL_MS), *b"RUST"));
-    assert!(same(intro(6_000 + 14 * ROLL_MS), *b"WOW!"));
-    assert!(same(intro(6_000 + 18 * ROLL_MS), *b"    "));
-    assert!(same(intro(6_000 + 19 * ROLL_MS), *b"RUST"));
+    assert!(duration(&EYES) == WORD_STEPS * WORD_MS / 2);
+    assert!(!shows_eyes(0, 0));
+    assert!(same(eyes_cycle_frame(0), *b" O.O"));
+    assert!(same(eyes_cycle_frame(800), *b" -.-"));
+    assert!(same(eyes_cycle_frame(2_999), *b" -.-"));
+    assert!(same(intro(0, 0), *b"RUST"));
+    assert!(same(intro(1_000, 0), *b"LOVE"));
+    assert!(same(intro(2_000, 0), *b"WOW!"));
+    assert!(same(intro(3_000, 0), *b"RUST"));
+    assert!(same(intro(5_999, 0), *b"WOW!"));
+    assert!(same(intro(6_000, 0), *b"    "));
+    assert!(same(intro(6_000 + 4 * ROLL_MS, 0), *b"RUST"));
+    assert!(same(intro(6_000 + 14 * ROLL_MS, 0), *b"WOW!"));
+    assert!(same(intro(6_000 + 18 * ROLL_MS, 0), *b"    "));
+    assert!(same(intro(6_000 + 19 * ROLL_MS, 0), *b"RUST"));
 
     assert!(same(tap_cycle_frame(4 * ROLL_MS), *b"TAP "));
     assert!(same(tap_cycle_frame(13 * ROLL_MS), *b"GGLE"));

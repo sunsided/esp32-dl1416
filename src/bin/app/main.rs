@@ -11,7 +11,8 @@
 //!     LEVL --> DEMO: tap
 //! ```
 //!
-//! - `DEMO`: `RUST`, `LOVE` and `WOW!` in turn, then all three roll through the display.
+//! - `DEMO`: `RUST`, `LOVE` and `WOW!` in turn, then all three roll through the display. Now
+//!   and then, the eyes look around and blink instead of the second round of words.
 //! - `TILT`: pitch and roll from gravity, as `P-12` and `R 03`, in turn. Pitch is positive with
 //!   the FORWARD edge up, roll with the RIGHT end down.
 //! - `LEVL`: a spirit-level bubble that moves towards the raised end of the display.
@@ -184,7 +185,7 @@ struct App<'d> {
     panic_since: Instant,
     /// Picks the words.
     rng: Rng,
-    /// Picks the idle messages, so that each power-up differs.
+    /// Picks the eyes in the intro and the idle messages, so that each power-up differs.
     seed: u64,
     /// Whether the greeting still runs. It times itself from [`Self::mode_start`].
     greeting: bool,
@@ -303,7 +304,7 @@ impl<'d> App<'d> {
         }
 
         match self.mode {
-            Mode::Intro => screen::intro(ms),
+            Mode::Intro => screen::intro(ms, self.seed),
             Mode::Tilt => {
                 let (pitch, roll) = self.gravity.pitch_roll();
                 screen::angles(ms, pitch, roll)
