@@ -36,6 +36,11 @@ const BLINK_MS: u64 = 100;
 /// Tilt past which the arrow of the level blinks too, in degrees: clearly past 45°.
 const WAY_OUT_DEG: f32 = 50.0;
 
+/// Words that the display shows at random while the board is upside down.
+pub const PANIC_WORDS: [Text; 8] = [
+    *b"WTF?", *b"HELP", *b"OOPS", *b"HUH?", *b"UHOH", *b"SOS!", *b"AAAH", *b"HEY!",
+];
+
 /// What the level shows past the left end of its reach. On this display `(` looks like `<`;
 /// `<` itself has a bar under it.
 const LEFT_OUT: Text = *b"(   ";

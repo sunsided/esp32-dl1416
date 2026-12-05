@@ -15,6 +15,8 @@
 //!   the FORWARD edge up, roll with the RIGHT end down.
 //! - `LEVL`: a spirit-level bubble that moves towards the raised end of the display.
 //!
+//! Upside down, every mode gives way to a random word such as `WTF?` or `HELP`.
+//!
 //! Logs taps, mode changes and the angles over USB.
 
 #![no_std]
@@ -30,6 +32,7 @@ use esp_hal::{
     delay::Delay,
     gpio::Input,
     main,
+    rng::Rng,
     time::{Duration, Instant},
 };
 use esp_println::println;
@@ -57,6 +60,17 @@ const ACCEL_OFFSET_G: [f32; 3] = [0.0145, -0.0085, 0.112];
 /// Accelerometer scale per sensor axis: the reading per g, after the offset. Same measurement as
 /// [`ACCEL_OFFSET_G`].
 const ACCEL_SCALE: [f32; 3] = [1.0025, 1.0015, 1.012];
+
+/// Down component of gravity above which the board counts as upside down, in g: tilted more
+/// than 120° from display up.
+const UPSIDE_DOWN_G: f32 = 0.5;
+
+/// Down component of gravity below which the board counts as upright again, in g. Lower than
+/// [`UPSIDE_DOWN_G`], so that the state does not chatter at the threshold.
+const UPRIGHT_G: f32 = 0.25;
+
+/// Time that each word stays while the board is upside down, in milliseconds.
+const PANIC_WORD_MS: u64 = 1_000;
 
 /// Time between two log lines of the angles.
 const LOG_INTERVAL: Duration = Duration::from_secs(1);
@@ -103,6 +117,13 @@ impl Gravity {
         (pitch.to_degrees(), roll.to_degrees())
     }
 
+    /// Whether the board is upside down, given whether it was before. See [`UPSIDE_DOWN_G`].
+    fn is_upside_down(&self, was: bool) -> bool {
+        let threshold = if was { UPRIGHT_G } else { UPSIDE_DOWN_G };
+
+        self.body_g.down() > threshold
+    }
+
     /// Tilt of the display axis in degrees, positive when the RIGHT end is up.
     ///
     /// Works with the board flat or standing on its FORWARD or BACK edge.
@@ -138,6 +159,14 @@ struct App<'d> {
     gravity: Gravity,
     /// When the angles were last logged.
     last_log: Instant,
+    /// Whether the board is upside down; then the display shows [`Self::panic_word`].
+    upside_down: bool,
+    /// Word from [`screen::PANIC_WORDS`] while the board is upside down.
+    panic_word: Text,
+    /// When [`Self::panic_word`] was picked.
+    panic_since: Instant,
+    /// Picks the words.
+    rng: Rng,
 }
 
 impl<'d> App<'d> {
@@ -151,6 +180,10 @@ impl<'d> App<'d> {
             taps: TapDetector::new(),
             gravity: Gravity::new(accel_g),
             last_log: Instant::now(),
+            upside_down: false,
+            panic_word: screen::PANIC_WORDS[0],
+            panic_since: Instant::now(),
+            rng: Rng::new(),
         }
     }
 
@@ -161,6 +194,14 @@ impl<'d> App<'d> {
         if self.taps.update(accel_g) {
             self.next_mode();
         }
+
+        let upside_down = self.gravity.is_upside_down(self.upside_down);
+        if upside_down && !self.upside_down {
+            println!("Upside down");
+            self.pick_panic_word();
+        }
+
+        self.upside_down = upside_down;
 
         let text = self.text();
         if text != self.shown {
@@ -178,8 +219,31 @@ impl<'d> App<'d> {
         println!("Tap: mode {}", self.mode.name().escape_ascii());
     }
 
-    /// What the display must show now: the mode name first, then the mode itself.
-    fn text(&self) -> Text {
+    /// Picks a word from [`screen::PANIC_WORDS`], never the one shown before.
+    fn pick_panic_word(&mut self) {
+        loop {
+            let index = self.rng.random() as usize % screen::PANIC_WORDS.len();
+            let word = screen::PANIC_WORDS[index];
+
+            if word != self.panic_word {
+                self.panic_word = word;
+                self.panic_since = Instant::now();
+                return;
+            }
+        }
+    }
+
+    /// What the display must show now: a random word upside down, otherwise the mode name
+    /// first, then the mode itself.
+    fn text(&mut self) -> Text {
+        if self.upside_down {
+            if self.panic_since.elapsed().as_millis() >= PANIC_WORD_MS {
+                self.pick_panic_word();
+            }
+
+            return self.panic_word;
+        }
+
         let elapsed_ms = self.mode_start.elapsed().as_millis();
         let Some(ms) = elapsed_ms.checked_sub(NAME_MS) else {
             return self.mode.name();
