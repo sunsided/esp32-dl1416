@@ -15,6 +15,10 @@ test = false
 name = "gpio-walk"
 test = false
 
+[lib]
+test = false
+doctest = false
+
 [dependencies]
 esp-backtrace = { version = "0.20.0", features = ["esp32c3", "panic-handler", "println"] }
 esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32c3"] }
