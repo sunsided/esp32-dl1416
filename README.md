@@ -33,6 +33,12 @@ cargo run --release --bin app
 `cargo run` without `--bin` starts `display-test`. Logs go over the native USB
 (USB-Serial-JTAG), because GPIO20 and GPIO21 (UART0) drive the display.
 
+Flashing needs no buttons: espflash resets the chip into its ROM bootloader through the
+built-in USB-Serial-JTAG, even when the firmware hangs. If the board does not show up on
+USB, use the BOOT button: hold BOOT, tap RESET (or plug in USB), release BOOT, then flash.
+Press BOOT only while the chip is in reset or unpowered: GPIO9 also drives DL1416 D1, and
+BOOT shorts it to GND.
+
 ### Modes of `app`
 
 A tap on any edge of the board switches to the next mode, and the display shows its name for
@@ -92,8 +98,8 @@ the board after each one.
 | 5    | DL1416 D5       | 21   | DL1416 D3      |
 | 6    | DL1416 D4       |      |                |
 
-/CE is tied to GND and /CU to 3V3. GPIO2, 8 and 9 are strapping pins. Do not press BOOT while
-the display runs: GPIO9 is an output.
+/CE is tied to GND and /CU to 3V3. GPIO2, 8 and 9 are strapping pins; see
+[Firmware](#firmware) for when BOOT (GPIO9) is safe to press.
 
 ## Notes
 
