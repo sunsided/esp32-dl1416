@@ -33,6 +33,15 @@ const BLENDS: [[u8; 2]; 4] = [*b"O-", *b"A.", *b"<>", *b"/\\"];
 /// Spans slow to fast, so that one look compares flicker and evenness across rates.
 const BLEND_STEP_US: [u64; 4] = [20_000, 5_000, 1_250, 312];
 
+/// Single characters that the period test shows alone on the left digit.
+///
+/// The datasheet draws `.` and `!` with the decimal point, but `.` lit a bottom segment on the
+/// device. `_` and `,` sit next to that point, so they tell the candidates apart.
+const PERIOD_SUSPECTS: [u8; 4] = *b"._!,";
+
+/// Time between two character changes in the period test, in microseconds: steady to the eye.
+const PERIOD_STEP_US: u64 = 1_250;
+
 /// Time that each pair of the blend test runs, in milliseconds.
 const BLEND_MS: u64 = 6_000;
 
@@ -87,6 +96,31 @@ fn walk_data_bits(display: &mut Display<'_>) {
     }
 }
 
+/// Pins down what `.` lights, and whether it is part of `_`.
+///
+/// Shows each of [`PERIOD_SUSPECTS`] alone, then `.` and `_` side by side, then `.` blended with
+/// `_` on the left half next to `_` alone on the right half. If both halves look the same, `.`
+/// lights only segments that `_` lights too.
+fn check_period(display: &mut Display<'_>) {
+    for code in PERIOD_SUSPECTS {
+        println!(
+            "Period test: '{}' alone on the left digit",
+            char::from(code)
+        );
+        display.show([code, b' ', b' ', b' ']);
+        Delay::new().delay_millis(TEXT_MS);
+    }
+
+    show_text(display, *b"._._");
+
+    println!("Period test: left half '.' + '_' blended, right half '_' alone");
+    alternate(
+        display,
+        [*b"._", *b"._", *b"__", *b"__"],
+        [PERIOD_STEP_US; 4],
+    );
+}
+
 /// Alternates each pair of [`BLENDS`] on all digits, at a different rate per digit.
 ///
 /// A merged pair shows the union of both characters; segments in only one of them light half
@@ -99,21 +133,26 @@ fn blend_characters(display: &mut Display<'_>) {
             char::from(pair[1]),
             BLEND_STEP_US.map(|step| 1_000_000 / step)
         );
-        alternate(display, pair);
+        alternate(display, [pair; 4], BLEND_STEP_US);
     }
 }
 
-/// Alternates `pair` for [`BLEND_MS`], each digit at its rate from [`BLEND_STEP_US`].
-fn alternate(display: &mut Display<'_>, pair: [u8; 2]) {
+/// Alternates a pair of characters on each digit for [`BLEND_MS`].
+///
+/// `pairs` and `steps_us` go from the left digit to the right one; `steps_us` is the time
+/// between two character changes, in microseconds.
+fn alternate(display: &mut Display<'_>, pairs: [[u8; 2]; 4], steps_us: [u64; 4]) {
     let start = Instant::now();
     let mut due_us = [0_u64; 4];
     let mut shown = [0_usize; 4];
 
     while start.elapsed().as_millis() < BLEND_MS {
         let now_us = start.elapsed().as_micros();
-        let digits = (0..4).rev().zip(BLEND_STEP_US);
+        let digits = (0..4).rev().zip(pairs).zip(steps_us);
 
-        for ((digit, step_us), (due_us, shown)) in digits.zip(due_us.iter_mut().zip(&mut shown)) {
+        for (((digit, pair), step_us), (due_us, shown)) in
+            digits.zip(due_us.iter_mut().zip(&mut shown))
+        {
             if now_us >= *due_us {
                 *shown ^= 1;
                 display.write(digit, pair[*shown]);
@@ -133,6 +172,7 @@ fn main() -> ! {
 
     loop {
         show_text(&mut display, *b"TEST");
+        check_period(&mut display);
         blend_characters(&mut display);
         check_digits(&mut display);
         sweep_characters(&mut display);
