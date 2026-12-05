@@ -19,7 +19,7 @@ use esp_hal::{
     peripherals::{GPIO1, GPIO2, GPIO3, I2C0},
     time::{Duration, Instant, Rate},
 };
-use mpu6050::{Mpu6050, registers::ALTERNATIVE_DEVICE_ADDRESS};
+use mpu6050::{I2cInterface, Mpu6050, registers::ALTERNATIVE_DEVICE_ADDRESS};
 
 /// Longest wait for a data-ready pulse. At 100 Hz, a pulse comes every 10 ms.
 const DATA_TIMEOUT: Duration = Duration::from_millis(50);
@@ -28,7 +28,7 @@ const DATA_TIMEOUT: Duration = Duration::from_millis(50);
 const BIT_US: u32 = 5;
 
 /// The driver on the I²C bus of the perfboard.
-pub type Imu<'d> = Mpu6050<I2c<'d, Blocking>>;
+pub type Imu<'d> = Mpu6050<I2cInterface<I2c<'d, Blocking>>>;
 
 /// Error of the MPU-6050 bring-up.
 pub type Error = mpu6050::Error<master::Error>;
