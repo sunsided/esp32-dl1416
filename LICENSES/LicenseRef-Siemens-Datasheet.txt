@@ -1,0 +1,3 @@
+The DL1416B datasheet in docs/datasheet is the work of Siemens AG. All rights remain
+with the copyright holder. It is included for reference only and is not covered by the
+license of this repository.

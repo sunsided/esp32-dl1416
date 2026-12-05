@@ -115,6 +115,14 @@ tasks:
       # cargo-hack's --rust-version skips publish = false crates, so call the toolchain directly.
       - cargo +{{.MSRV}} check --lib --bins --all-features
 
+  reuse:
+    desc: Check that every file has copyright and license information (REUSE)
+    preconditions:
+      - sh: command -v uvx
+        msg: "uvx not found - https://docs.astral.sh/uv/getting-started/installation/"
+    cmds:
+      - uvx reuse lint
+
   ci:
     desc: Run the CI checks locally (mirrors .github/workflows/ci.yml)
     cmds:
@@ -125,6 +133,7 @@ tasks:
       - task: build
       - task: deny
       - task: msrv
+      - task: reuse
 
   clean:
     desc: Remove build output
