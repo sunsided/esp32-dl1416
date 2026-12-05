@@ -109,16 +109,16 @@ I had this display lying around for ages, not knowing what it was, let alone wha
 To find out, I first tried it in [dl1516b-mcp23017], on an Arduino MKR WiFi 1010 that happened
 to be wired up already, with an MCP23017 port expander to drive the display.
 
-While doing that, I realized that I had broken a pin off the display. This one is the non-B
-DL1416 from 1977 (49 years old as of writing this, in December 2026), so I decided that the
-only way forward was to solder it to a perfboard. From there it only followed naturally that
-it pairs perfectly fine with an ESP32-C3 SuperMini for processing power and connectivity, and
-an MPU6050 for sensing gravity. Science, alright?
-
 <p align="center">
   <img src="docs/images/breadboard-prototype.jpg" width="480" alt="Breadboard prototype with port expander, many jumper wires and the DL1416 showing RUST">
   <img src="docs/images/first-crab-rust.webp" width="240" alt="The first animation: CRAB and RUST in turn">
 </p>
+
+While doing that, I realized that I had broken a pin off the display (in my defense, this is
+the non-B DL1416 from 1977, so it was 49 years old at the time), and I decided that the only
+way forward was to solder it to a perfboard. From there it only followed naturally that
+it pairs perfectly fine with an ESP32-C3 SuperMini for processing power and connectivity, and
+an MPU6050 for sensing gravity. Science, alright?
 
 ## License
 
