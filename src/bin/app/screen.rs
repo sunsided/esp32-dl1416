@@ -45,6 +45,9 @@ const EYES: [(Text, u64); 6] = [
     (*b" -.-", 150),
 ];
 
+/// Time between two plays of [`EYES`] while the level sits still, in milliseconds.
+const LEVEL_EYES_EVERY_MS: u64 = 10_000;
+
 /// One in this many intro cycles shows [`EYES`], at random.
 const EYES_ONE_IN: u64 = 2;
 
@@ -156,6 +159,12 @@ pub const fn greeting(ms: u64) -> Option<Text> {
         Some(text) => Some(text),
         None => roll(TAP_ROLL, ms - duration(&GREETING)),
     }
+}
+
+/// Eyes of a level that sits still, at `ms` milliseconds after it went still: [`EYES`] every
+/// [`LEVEL_EYES_EVERY_MS`]. `None` in between, for the bubble.
+pub const fn level_eyes(ms: u64) -> Option<Text> {
+    frames(&EYES, ms % LEVEL_EYES_EVERY_MS)
 }
 
 /// Idle message at `ms` milliseconds after the board went idle: every
@@ -423,6 +432,10 @@ const _: () = {
     assert!(same(eyes_cycle_frame(0), *b" O.O"));
     assert!(same(eyes_cycle_frame(800), *b" -.-"));
     assert!(same(eyes_cycle_frame(2_999), *b" -.-"));
+    assert!(same(unwrap(level_eyes(0)), *b" O.O"));
+    assert!(same(unwrap(level_eyes(900)), *b" -.-"));
+    assert!(level_eyes(3_000).is_none());
+    assert!(same(unwrap(level_eyes(LEVEL_EYES_EVERY_MS)), *b" O.O"));
     assert!(same(intro(0, 0), *b"RUST"));
     assert!(same(intro(1_000, 0), *b"LOVE"));
     assert!(same(intro(2_000, 0), *b"WOW!"));

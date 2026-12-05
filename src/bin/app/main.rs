@@ -15,7 +15,8 @@
 //!   and then, the eyes look around and blink instead of the second round of words.
 //! - `TILT`: pitch and roll from gravity, as `P-12` and `R 03`, in turn. Pitch is positive with
 //!   the FORWARD edge up, roll with the RIGHT end down.
-//! - `LEVL`: a spirit-level bubble that moves towards the raised end of the display.
+//! - `LEVL`: a spirit-level bubble that moves towards the raised end of the display. Left
+//!   still for a while, the eyes look around now and then.
 //!
 //! Upside down, every mode gives way to a random word such as `WTF?` or `HELP`. Without
 //! motion for [`IDLE_MS`], the display asks `STILL THERE?` or says `MISS YOU!` now and then.
@@ -81,6 +82,10 @@ const MOTION_G: f32 = 0.05;
 
 /// Time without motion or taps after which the board counts as idle, in milliseconds.
 const IDLE_MS: u64 = 120_000;
+
+/// Time without motion or taps after which the level lets the eyes look around now and then,
+/// in milliseconds.
+const LEVEL_IDLE_MS: u64 = 30_000;
 
 /// Time between two log lines of the angles.
 const LOG_INTERVAL: Duration = Duration::from_secs(1);
@@ -309,7 +314,21 @@ impl<'d> App<'d> {
                 let (pitch, roll) = self.gravity.pitch_roll();
                 screen::angles(ms, pitch, roll)
             }
-            Mode::Level => screen::bubble(ms, self.gravity.along_display()),
+            Mode::Level => self.level_text(ms),
+        }
+    }
+
+    /// The level at `ms` milliseconds after the mode started: the bubble, or the eyes now and
+    /// then once the board has sat still for [`LEVEL_IDLE_MS`].
+    fn level_text(&self, ms: u64) -> Text {
+        let still_ms = self.last_activity.elapsed().as_millis();
+
+        match still_ms
+            .checked_sub(LEVEL_IDLE_MS)
+            .and_then(screen::level_eyes)
+        {
+            Some(eyes) => eyes,
+            None => screen::bubble(ms, self.gravity.along_display()),
         }
     }
 
