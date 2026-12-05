@@ -9,7 +9,7 @@
 #![forbid(unsafe_code)]
 
 use esp_backtrace as _;
-use esp_hal::{delay::Delay, main};
+use esp_hal::{delay::Delay, main, time::Instant};
 use esp_println::println;
 use esp32_dl1416::display;
 use esp32_dl1416::display::{Display, FIRST, LAST};
@@ -24,6 +24,17 @@ const STEP_MS: u32 = 1_000;
 
 /// Time for each character of the sweep, in milliseconds.
 const SWEEP_MS: u32 = 300;
+
+/// Pairs of characters that the blend test alternates, to see whether the eye merges them.
+const BLENDS: [[u8; 2]; 4] = [*b"O-", *b"A.", *b"<>", *b"/\\"];
+
+/// Time between two character changes, per digit from left to right, in microseconds.
+///
+/// Spans slow to fast, so that one look compares flicker and evenness across rates.
+const BLEND_STEP_US: [u64; 4] = [20_000, 5_000, 1_250, 312];
+
+/// Time that each pair of the blend test runs, in milliseconds.
+const BLEND_MS: u64 = 6_000;
 
 /// Shows a text for [`TEXT_MS`].
 fn show_text(display: &mut Display<'_>, text: [u8; 4]) {
@@ -76,6 +87,42 @@ fn walk_data_bits(display: &mut Display<'_>) {
     }
 }
 
+/// Alternates each pair of [`BLENDS`] on all digits, at a different rate per digit.
+///
+/// A merged pair shows the union of both characters; segments in only one of them light half
+/// as long. Fast rates may beat with the display's own multiplexing.
+fn blend_characters(display: &mut Display<'_>) {
+    for pair in BLENDS {
+        println!(
+            "Blend: '{}' + '{}', changes per second from left to right: {:?}",
+            char::from(pair[0]),
+            char::from(pair[1]),
+            BLEND_STEP_US.map(|step| 1_000_000 / step)
+        );
+        alternate(display, pair);
+    }
+}
+
+/// Alternates `pair` for [`BLEND_MS`], each digit at its rate from [`BLEND_STEP_US`].
+fn alternate(display: &mut Display<'_>, pair: [u8; 2]) {
+    let start = Instant::now();
+    let mut due_us = [0_u64; 4];
+    let mut shown = [0_usize; 4];
+
+    while start.elapsed().as_millis() < BLEND_MS {
+        let now_us = start.elapsed().as_micros();
+        let digits = (0..4).rev().zip(BLEND_STEP_US);
+
+        for ((digit, step_us), (due_us, shown)) in digits.zip(due_us.iter_mut().zip(&mut shown)) {
+            if now_us >= *due_us {
+                *shown ^= 1;
+                display.write(digit, pair[*shown]);
+                *due_us += step_us;
+            }
+        }
+    }
+}
+
 /// Sets up the display, then repeats all tests.
 #[main]
 fn main() -> ! {
@@ -86,6 +133,7 @@ fn main() -> ! {
 
     loop {
         show_text(&mut display, *b"TEST");
+        blend_characters(&mut display);
         check_digits(&mut display);
         sweep_characters(&mut display);
         walk_data_bits(&mut display);
