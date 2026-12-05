@@ -15,6 +15,10 @@ test = false
 name = "gpio-walk"
 test = false
 
+[[bin]]
+name = "imu"
+test = false
+
 [lib]
 test = false
 doctest = false
@@ -22,6 +26,8 @@ doctest = false
 [dependencies]
 esp-backtrace = { version = "0.20.0", features = ["esp32c3", "panic-handler", "println"] }
 esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32c3"] }
+libm = "0.2.16"
+mpu6050 = { package = "mpu6050-ng", version = "0.1.0" }
 esp-hal = { version = "~1.2.2", features = ["esp32c3", "unstable"] }
 # `jtag-serial` instead of the default `auto`, which can fall back to UART0 (GPIO20/21).
 esp-println = { version = "0.18.0", default-features = false, features = ["critical-section", "esp32c3", "jtag-serial"] }
