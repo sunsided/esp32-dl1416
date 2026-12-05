@@ -10,7 +10,7 @@
 //!     LEVL --> DEMO: tap
 //! ```
 //!
-//! - `DEMO`: `RUST` and `LOVE` in turn, then both roll through the display.
+//! - `DEMO`: `RUST`, `LOVE` and `WOW!` in turn, then all three roll through the display.
 //! - `TILT`: pitch and roll from gravity, as `P-12` and `R 03`, in turn. Pitch is positive with
 //!   the FORWARD edge up, roll with the RIGHT end down.
 //! - `LEVL`: a spirit-level bubble that moves towards the raised end of the display.

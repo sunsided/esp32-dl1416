@@ -7,16 +7,16 @@ pub type Text = [u8; 4];
 const DIGITS: usize = 4;
 
 /// Words of the intro, each shown for [`WORD_MS`].
-const WORDS: [Text; 2] = [*b"RUST", *b"LOVE"];
+const WORDS: [Text; 3] = [*b"RUST", *b"LOVE", *b"WOW!"];
 
 /// Time that each word of the intro stays, in milliseconds.
 const WORD_MS: u64 = 1_000;
 
-/// Number of words shown before the text rolls: `RUST LOVE RUST LOVE`.
-const WORD_STEPS: u64 = 4;
+/// Number of words shown before the text rolls: all of [`WORDS`], twice.
+const WORD_STEPS: u64 = 2 * WORDS.len() as u64;
 
 /// Text that rolls through the display after the words, entering from the right.
-const ROLL: &[u8] = b"    RUST LOVE    ";
+const ROLL: &[u8] = b"    RUST LOVE WOW!    ";
 
 /// Time for each step of the roll, in milliseconds.
 const ROLL_MS: u64 = 300;
@@ -33,7 +33,7 @@ const BUBBLE_REACH: i32 = 3;
 /// What the display shows. A tap cycles through the modes in declaration order.
 #[derive(Clone, Copy)]
 pub enum Mode {
-    /// `RUST` and `LOVE` in turn, then both roll through, see [`intro`].
+    /// `RUST`, `LOVE` and `WOW!` in turn, then all roll through, see [`intro`].
     Intro,
     /// Pitch and roll in turn, in degrees, see [`angles`].
     Tilt,
@@ -68,7 +68,7 @@ pub const fn intro(ms: u64) -> Text {
     let t = ms % (words_ms + roll_steps * ROLL_MS);
 
     if t < words_ms {
-        WORDS[(t / WORD_MS % 2) as usize]
+        WORDS[(t / WORD_MS % WORDS.len() as u64) as usize]
     } else {
         window(ROLL, ((t - words_ms) / ROLL_MS) as usize)
     }
@@ -166,11 +166,14 @@ const fn same(a: Text, b: Text) -> bool {
 const _: () = {
     assert!(same(intro(0), *b"RUST"));
     assert!(same(intro(1_000), *b"LOVE"));
-    assert!(same(intro(3_999), *b"LOVE"));
-    assert!(same(intro(4_000), *b"    "));
-    assert!(same(intro(4_000 + 4 * ROLL_MS), *b"RUST"));
-    assert!(same(intro(4_000 + 13 * ROLL_MS), *b"    "));
-    assert!(same(intro(4_000 + 14 * ROLL_MS), *b"RUST"));
+    assert!(same(intro(2_000), *b"WOW!"));
+    assert!(same(intro(3_000), *b"RUST"));
+    assert!(same(intro(5_999), *b"WOW!"));
+    assert!(same(intro(6_000), *b"    "));
+    assert!(same(intro(6_000 + 4 * ROLL_MS), *b"RUST"));
+    assert!(same(intro(6_000 + 14 * ROLL_MS), *b"WOW!"));
+    assert!(same(intro(6_000 + 18 * ROLL_MS), *b"    "));
+    assert!(same(intro(6_000 + 19 * ROLL_MS), *b"RUST"));
 
     assert!(same(angles(0, -12.4, 3.0), *b"P-12"));
     assert!(same(angles(ANGLE_MS, -12.4, 3.0), *b"R 03"));
