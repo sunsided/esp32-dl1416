@@ -1,0 +1,141 @@
+# https://taskfile.dev
+# Keep `ci` in sync with .github/workflows/ci.yml: same checks, same flags.
+#
+# The crate builds only for riscv32imc-unknown-none-elf (.cargo/config.toml), so cargo runs
+# with `--lib --bins`: `--all-targets` would add test harnesses that need `std`. Host tests,
+# coverage, benches and fuzzing do not apply; const asserts in the code are the self-tests.
+version: '3'
+
+vars:
+  # Branching model checked by lint:branch: github (main + feature/) or gitflow.
+  BRANCH_FLOW: github
+  # Must match rust-version in Cargo.toml.
+  MSRV: '1.95'
+  TARGET: riscv32imc-unknown-none-elf
+
+tasks:
+  default:
+    cmds:
+      - task --list --sort=none
+    silent: true
+
+  build:
+    desc: Build the library and all firmware binaries (release)
+    cmds:
+      - cargo build --release --lib --bins {{.CLI_ARGS}}
+
+  flash:
+    desc: "Flash a firmware binary and open the USB log (BIN=app, default display-test)"
+    preconditions:
+      - sh: command -v espflash
+        msg: "espflash not found - cargo install --locked espflash"
+    cmds:
+      - cargo run --release --bin {{.BIN | default "display-test"}}
+
+  fmt:
+    desc: Format all Rust sources
+    cmds:
+      - cargo fmt --all
+
+  fmt:check:
+    desc: Check formatting without modifying files
+    cmds:
+      - cargo fmt --all --check
+
+  lint:
+    desc: Run all linters
+    cmds:
+      - task: lint:clippy
+      - task: lint:separators
+      - task: lint:typos
+      - task: lint:actions
+
+  lint:clippy:
+    desc: Clippy (pedantic, warnings as errors)
+    cmds:
+      - cargo clippy --release --lib --bins --all-features -- -D warnings
+
+  lint:fix:
+    desc: Auto-fix clippy findings and typos, then format (review the diff)
+    cmds:
+      - cargo clippy --release --lib --bins --all-features --fix --allow-dirty --allow-staged
+      - typos --write-changes
+      - task: fmt
+
+  lint:separators:
+    desc: Fail on `// ----` style separator comments (split the file into modules instead)
+    cmds:
+      - "! grep -rnE --include='*.rs' --exclude-dir=target --exclude-dir=.git '^[[:space:]]*//+[[:space:]]*[-=*#~_/]{4,}' ."
+
+  lint:typos:
+    desc: Spell-check code and docs
+    preconditions:
+      - sh: command -v typos
+        msg: "typos not found - cargo install --locked typos-cli"
+    cmds:
+      - typos
+
+  lint:branch:
+    desc: Check the branch name against the branching model (BRANCH=..., default current)
+    cmds:
+      - sh scripts/check-branch.sh "{{.BRANCH}}" "{{.BRANCH_FLOW}}"
+
+  lint:actions:
+    desc: Lint GitHub Actions workflows (actionlint + zizmor)
+    preconditions:
+      - sh: command -v uvx
+        msg: "uvx not found - https://docs.astral.sh/uv/getting-started/installation/"
+    cmds:
+      # Run through uvx, not a local install: the snap build cannot read repos outside $HOME.
+      - uvx --from actionlint-py actionlint
+      - uvx zizmor .github/
+
+  doc:
+    desc: Build docs including private items, warnings as errors
+    aliases: [docs]
+    env:
+      RUSTDOCFLAGS: -D warnings
+    cmds:
+      - cargo doc --all-features --no-deps --document-private-items
+
+  deny:
+    desc: Check advisories, licenses, bans and sources
+    preconditions:
+      - sh: cargo deny --version
+        msg: "cargo-deny not found - cargo install --locked cargo-deny"
+    cmds:
+      - cargo deny --all-features check
+
+  msrv:
+    desc: Check the crate on its declared rust-version
+    preconditions:
+      - sh: rustup target list --installed --toolchain {{.MSRV}} | grep -qx {{.TARGET}}
+        msg: "MSRV toolchain missing - rustup toolchain install {{.MSRV}} --target {{.TARGET}}"
+    cmds:
+      # cargo-hack's --rust-version skips publish = false crates, so call the toolchain directly.
+      - cargo +{{.MSRV}} check --lib --bins --all-features
+
+  reuse:
+    desc: Check that every file has copyright and license information (REUSE)
+    preconditions:
+      - sh: command -v uvx
+        msg: "uvx not found - https://docs.astral.sh/uv/getting-started/installation/"
+    cmds:
+      - uvx reuse lint
+
+  ci:
+    desc: Run the CI checks locally (mirrors .github/workflows/ci.yml)
+    cmds:
+      - task: lint:branch
+      - task: fmt:check
+      - task: lint
+      - task: doc
+      - task: build
+      - task: deny
+      - task: msrv
+      - task: reuse
+
+  clean:
+    desc: Remove build output
+    cmds:
+      - cargo clean

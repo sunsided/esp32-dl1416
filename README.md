@@ -1,5 +1,10 @@
 # DL1416 + ESP32-C3 + MPU6050 on a ¼ Perma-Proto
 
+[![CI](https://github.com/sunsided/esp32-dl1416/actions/workflows/ci.yml/badge.svg)](https://github.com/sunsided/esp32-dl1416/actions/workflows/ci.yml)
+[![MSRV](https://img.shields.io/badge/MSRV-1.95-blue)](https://github.com/sunsided/esp32-dl1416/blob/main/Cargo.toml)
+[![License](https://img.shields.io/badge/license-EUPL--1.2-blue)](#license)
+[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)](https://github.com/rust-secure-code/safety-dance/)
+
 A Siemens DL1416 16-segment display, an ESP32-C3 SuperMini and an MPU6050 IMU on an
 Adafruit ¼ Perma-Proto board, with bare-metal Rust firmware on [esp-hal], the [mpu6050-ng]
 driver and [coordinate-frame]. Tap an edge of the board to switch between a demo, an
@@ -124,6 +129,9 @@ an MPU6050 for sensing gravity. Science, alright?
 
 Licensed under the [European Union Public Licence v. 1.2](LICENSE) (EUPL-1.2), except for the
 DL1416B datasheet in [`docs/datasheet`](docs/datasheet), which remains Siemens' work.
+
+Contributions are licensed under the same terms; see [CONTRIBUTING.md](CONTRIBUTING.md) for the
+checks a change needs.
 
 [esp-hal]: https://github.com/esp-rs/esp-hal
 [coordinate-frame]: https://github.com/sunsided/coordinate-frame

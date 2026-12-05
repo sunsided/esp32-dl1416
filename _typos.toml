@@ -1,0 +1,21 @@
+# https://github.com/crate-ci/typos/blob/master/docs/reference.md
+[files]
+extend-exclude = [
+  "*.lock",
+  "*.svg",
+  "LICENSES/**",
+  "LICENSE",
+  "LICENSE-*",
+]
+
+[default.extend-words]
+# Project-specific words typos flags wrongly, e.g. `ser = "ser"`. Keep each entry justified.
+# LEVL is the four-letter name of the spirit-level mode on the display.
+LEVL = "LEVL"
+# STIL is the first window of the rolling "STILL THERE?" text in a const assert.
+STIL = "STIL"
+# NED is the North-East-Down frame (coordinate-frame's NorthEastDown, `to_ned`).
+NED = "NED"
+ned = "ned"
+
+[default.extend-identifiers]
